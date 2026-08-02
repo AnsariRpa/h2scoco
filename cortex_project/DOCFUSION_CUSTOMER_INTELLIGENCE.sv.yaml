@@ -1,0 +1,987 @@
+name: DOCFUSION_CUSTOMER_INTELLIGENCE
+description: >-
+  DocFusion AI customer intelligence model. Fuses structured enterprise data (customers,
+  products, SLA metrics, support cases, renewals, product usage) with AI-derived document
+  intelligence (risk levels, churn and compliance signals, sentiment, executive summaries),
+  the explainable composite risk score, and AI-generated recommendations. Answers
+  natural language questions about customer risk, renewal exposure, adoption trends,
+  reliability history and recommended next actions for Customer Success teams.
+tables:
+  - name: CUSTOMERS
+    description: Customer master data. One row per customer. The hub of the model.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: CUSTOMERS
+    primary_key:
+      columns:
+        - CUSTOMER_ID
+    dimensions:
+      - name: CUSTOMER_ID
+        description: Unique customer identifier, e.g. CUST-001.
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_NAME
+        synonyms:
+          - account
+          - account name
+          - company
+          - client
+        description: Customer company name.
+        expr: CUSTOMER_NAME
+        data_type: VARCHAR
+      - name: INDUSTRY
+        synonyms:
+          - vertical
+          - sector
+        description: Industry vertical, e.g. Healthcare, Manufacturing.
+        expr: INDUSTRY
+        data_type: VARCHAR
+      - name: COMPANY_SIZE
+        synonyms:
+          - segment
+        description: Segment. One of SMB, MID_MARKET, ENTERPRISE.
+        expr: COMPANY_SIZE
+        data_type: VARCHAR
+      - name: TIER
+        synonyms:
+          - support tier
+          - service tier
+        description: Support tier. One of PLATINUM, GOLD, SILVER, BRONZE.
+        expr: TIER
+        data_type: VARCHAR
+      - name: CSM_NAME
+        synonyms:
+          - customer success manager
+          - account manager
+          - owner
+        description: Assigned Customer Success Manager.
+        expr: CSM_NAME
+        data_type: VARCHAR
+      - name: CSM_EMAIL
+        expr: CSM_EMAIL
+        data_type: VARCHAR
+      - name: REGION
+        description: Geographic region, e.g. North America, EMEA, APAC.
+        expr: REGION
+        data_type: VARCHAR
+      - name: COUNTRY
+        expr: COUNTRY
+        data_type: VARCHAR
+      - name: HEALTH_SCORE
+        description: Legacy account health score, 0-100. Higher is healthier.
+        expr: HEALTH_SCORE
+        data_type: NUMBER
+      - name: NPS_SCORE
+        synonyms:
+          - nps
+          - net promoter
+        description: Net Promoter Score, -100 to 100.
+        expr: NPS_SCORE
+        data_type: NUMBER
+      - name: EXECUTIVE_SPONSOR
+        description: Executive sponsor at the customer.
+        expr: EXECUTIVE_SPONSOR
+        data_type: VARCHAR
+      - name: PRIMARY_CONTACT
+        expr: PRIMARY_CONTACT
+        data_type: VARCHAR
+    time_dimensions:
+      - name: ONBOARDED_DATE
+        description: Date the customer was onboarded.
+        expr: ONBOARDED_DATE
+        data_type: DATE
+    facts:
+      - name: ARR
+        synonyms:
+          - annual recurring revenue
+          - revenue
+          - contract value
+        description: Annual recurring revenue in USD.
+        expr: ARR
+        data_type: NUMBER
+    metrics:
+      - name: TOTAL_ARR
+        description: Total annual recurring revenue in USD across the selected customers.
+        expr: SUM(ARR)
+      - name: CUSTOMER_COUNT
+        description: Number of distinct customers.
+        expr: COUNT(DISTINCT CUSTOMER_ID)
+  - name: CUSTOMER_RISK
+    description: >-
+      Explainable composite customer risk score, one row per customer. Fuses reliability,
+      adoption, support, commercial and AI-document evidence into a single 0-100 score
+      (higher is worse) plus the five sub-scores that explain it. Use this table to
+      answer "which customers are at risk", "how much ARR is exposed" and "why is
+      this customer high risk".
+    base_table:
+      database: DOCFUSION_AI
+      schema: ANALYTICS
+      table: VW_CUSTOMER_RISK
+    primary_key:
+      columns:
+        - CUSTOMER_ID
+    dimensions:
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: RISK_BAND
+        synonyms:
+          - risk level
+          - risk category
+          - risk tier
+        description: >-
+          Risk classification derived from RISK_SCORE. CRITICAL is 70 and above, HIGH
+          is 50-69, MEDIUM is 30-49, LOW is below 30.
+        expr: RISK_BAND
+        data_type: VARCHAR
+      - name: RENEWAL_STATUS
+        description: >-
+          Renewal posture. One of UPCOMING, IN_NEGOTIATION, AT_RISK, RENEWED, CHURNED.
+        expr: RENEWAL_STATUS
+        data_type: VARCHAR
+      - name: MAX_DOC_RISK_LEVEL
+        description: >-
+          Highest risk level the AI assigned to any of this customer's documents.
+          NULL until AI enrichment has run.
+        expr: MAX_DOC_RISK_LEVEL
+        data_type: VARCHAR
+    facts:
+      - name: RISK_SCORE
+        synonyms:
+          - risk
+          - risk rating
+          - churn risk score
+        description: >-
+          Composite risk score, 0-100. Higher means more risk. Weighted blend of reliability
+          25 percent, adoption 25 percent, support 15 percent, commercial 20 percent
+          and AI document signals 15 percent, renormalised across the dimensions that
+          have data.
+        expr: RISK_SCORE
+        data_type: NUMBER
+      - name: ARR_EXPOSURE
+        synonyms:
+          - arr at risk
+          - revenue at risk
+          - exposure
+        description: >-
+          ARR in USD exposed to risk. The greater of the proposed renewal downsell
+          and the largest ARR-at-risk figure found in the customer's documents.
+        expr: ARR_EXPOSURE
+        data_type: NUMBER
+      - name: RELIABILITY_RISK
+        description: Reliability sub-score, 0-100, from SLA breach rate, uptime gap
+          and P1 volume.
+        expr: RELIABILITY_RISK
+        data_type: NUMBER
+      - name: ADOPTION_RISK
+        description: Adoption sub-score, 0-100, from current adoption level and trend
+          direction.
+        expr: ADOPTION_RISK
+        data_type: NUMBER
+      - name: SUPPORT_RISK
+        description: Support sub-score, 0-100, from escalation rate, unresolved load
+          and CSAT.
+        expr: SUPPORT_RISK
+        data_type: NUMBER
+      - name: COMMERCIAL_RISK
+        description: Commercial sub-score, 0-100, from renewal proximity, proposed
+          ARR movement and renewal status.
+        expr: COMMERCIAL_RISK
+        data_type: NUMBER
+      - name: AI_DOCUMENT_RISK
+        description: >-
+          AI document sub-score, 0-100, from churn, compliance and escalation signals
+          plus sentiment found in the customer's documents. NULL until AI enrichment
+          has run.
+        expr: AI_DOCUMENT_RISK
+        data_type: NUMBER
+      - name: BREACH_MONTHS
+        description: Number of measured months in which the customer's SLA was breached.
+        expr: BREACH_MONTHS
+        data_type: NUMBER
+      - name: BREACH_RATE
+        description: Fraction of measured months with an SLA breach, 0 to 1.
+        expr: BREACH_RATE
+        data_type: NUMBER
+      - name: AVG_UPTIME_PCT
+        description: Average measured uptime percentage across the window.
+        expr: AVG_UPTIME_PCT
+        data_type: NUMBER
+      - name: TOTAL_SLA_CREDITS
+        description: Total SLA credits issued to the customer in USD.
+        expr: TOTAL_SLA_CREDITS
+        data_type: NUMBER
+      - name: LATEST_ADOPTION_PCT
+        synonyms:
+          - current adoption
+          - adoption rate
+        description: Most recent monthly adoption percentage, active users over licensed
+          users.
+        expr: LATEST_ADOPTION_PCT
+        data_type: NUMBER
+      - name: ADOPTION_CHANGE_PCT
+        description: >-
+          Change in adoption percentage points from the earliest to the latest measured
+          month. Negative means adoption is eroding.
+        expr: ADOPTION_CHANGE_PCT
+        data_type: NUMBER
+      - name: UNUSED_SEATS
+        synonyms:
+          - idle licenses
+          - unused licenses
+        description: Licensed seats not currently active. Direct downsell exposure.
+        expr: UNUSED_SEATS
+        data_type: NUMBER
+      - name: DAYS_TO_RENEWAL
+        description: >-
+          Days from the engine reference date to the renewal date. Negative means
+          the renewal date has passed.
+        expr: DAYS_TO_RENEWAL
+        data_type: NUMBER
+      - name: DOCS_ANALYSED
+        description: Number of the customer's documents that have been AI-enriched.
+        expr: DOCS_ANALYSED
+        data_type: NUMBER
+      - name: CHURN_SIGNAL_DOCS
+        description: Count of the customer's documents in which the AI detected a
+          churn signal.
+        expr: CHURN_SIGNAL_DOCS
+        data_type: NUMBER
+      - name: COMPLIANCE_SIGNAL_DOCS
+        description: Count of the customer's documents in which the AI detected a
+          compliance exposure.
+        expr: COMPLIANCE_SIGNAL_DOCS
+        data_type: NUMBER
+      - name: ESCALATION_SIGNAL_DOCS
+        description: Count of the customer's documents the AI flagged as requiring
+          escalation.
+        expr: ESCALATION_SIGNAL_DOCS
+        data_type: NUMBER
+      - name: NEGATIVE_SENTIMENT_DOCS
+        description: Count of the customer's documents with overall negative sentiment.
+        expr: NEGATIVE_SENTIMENT_DOCS
+        data_type: NUMBER
+    metrics:
+      - name: AVG_RISK_SCORE
+        description: Average composite risk score across the selected customers, 0-100.
+          Higher is worse.
+        expr: AVG(RISK_SCORE)
+      - name: TOTAL_ARR_EXPOSURE
+        description: Total ARR in USD exposed to risk across the selected customers.
+        expr: SUM(ARR_EXPOSURE)
+      - name: CUSTOMERS_AT_RISK
+        description: Number of distinct customers in the CRITICAL or HIGH risk band.
+        expr: COUNT(DISTINCT CASE WHEN RISK_BAND IN ('CRITICAL','HIGH') THEN CUSTOMER_ID
+          END)
+  - name: PRODUCTS
+    description: Product catalog. One row per product.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: PRODUCTS
+    primary_key:
+      columns:
+        - PRODUCT_ID
+    dimensions:
+      - name: PRODUCT_ID
+        expr: PRODUCT_ID
+        data_type: VARCHAR
+      - name: PRODUCT_NAME
+        synonyms:
+          - product
+          - sku
+        description: Product name, e.g. DataFlow Platform, InsightIQ Analytics.
+        expr: PRODUCT_NAME
+        data_type: VARCHAR
+      - name: PRODUCT_CATEGORY
+        expr: PRODUCT_CATEGORY
+        data_type: VARCHAR
+      - name: TIER_REQUIRED
+        expr: TIER_REQUIRED
+        data_type: VARCHAR
+    facts:
+      - name: BASE_PRICE_MONTHLY
+        description: List monthly price in USD.
+        expr: BASE_PRICE_MONTHLY
+        data_type: NUMBER
+  - name: RENEWALS
+    description: Contract renewal schedule and commercial posture. One row per customer
+      renewal.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: RENEWALS
+    primary_key:
+      columns:
+        - RENEWAL_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+    dimensions:
+      - name: RENEWAL_ID
+        expr: RENEWAL_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: STATUS
+        synonyms:
+          - renewal status
+        description: One of UPCOMING, IN_NEGOTIATION, AT_RISK, RENEWED, CHURNED.
+        expr: STATUS
+        data_type: VARCHAR
+      - name: RISK_LEVEL
+        synonyms:
+          - renewal risk
+        description: CSM-declared renewal risk. One of LOW, MEDIUM, HIGH, CRITICAL.
+        expr: RISK_LEVEL
+        data_type: VARCHAR
+      - name: MULTI_YEAR
+        description: True if the renewal is a multi-year commitment.
+        expr: MULTI_YEAR
+        data_type: BOOLEAN
+      - name: NOTES
+        description: Free-text CSM notes on the renewal.
+        expr: NOTES
+        data_type: VARCHAR
+    time_dimensions:
+      - name: CONTRACT_START
+        expr: CONTRACT_START
+        data_type: DATE
+      - name: CONTRACT_END
+        expr: CONTRACT_END
+        data_type: DATE
+      - name: RENEWAL_DATE
+        description: Date the contract is up for renewal.
+        expr: RENEWAL_DATE
+        data_type: DATE
+    facts:
+      - name: ARR_CURRENT
+        description: Current ARR in USD.
+        expr: ARR_CURRENT
+        data_type: NUMBER
+      - name: ARR_PROPOSED
+        description: Proposed ARR in USD for the next term. Lower than current means
+          downsell.
+        expr: ARR_PROPOSED
+        data_type: NUMBER
+  - name: SUPPORT_CASES
+    description: Support ticket history. One row per case.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: SUPPORT_CASES
+    primary_key:
+      columns:
+        - CASE_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+    dimensions:
+      - name: CASE_ID
+        expr: CASE_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: SUBJECT
+        description: Short description of the reported issue.
+        expr: SUBJECT
+        data_type: VARCHAR
+      - name: SEVERITY
+        synonyms:
+          - priority
+        description: One of P1, P2, P3, P4. P1 is most severe.
+        expr: SEVERITY
+        data_type: VARCHAR
+      - name: STATUS
+        description: One of OPEN, IN_PROGRESS, RESOLVED, ESCALATED.
+        expr: STATUS
+        data_type: VARCHAR
+      - name: CATEGORY
+        description: One of OUTAGE, BUG, FEATURE_REQUEST, QUESTION, PERFORMANCE.
+        expr: CATEGORY
+        data_type: VARCHAR
+      - name: ASSIGNED_TO
+        expr: ASSIGNED_TO
+        data_type: VARCHAR
+      - name: ESCALATED
+        description: True if the case was escalated.
+        expr: ESCALATED
+        data_type: BOOLEAN
+      - name: CSAT_SCORE
+        synonyms:
+          - csat
+          - satisfaction
+        description: Customer satisfaction rating for the case, 1 to 5.
+        expr: CSAT_SCORE
+        data_type: NUMBER
+    time_dimensions:
+      - name: CREATED_DATE
+        expr: CREATED_DATE
+        data_type: TIMESTAMP_NTZ
+      - name: RESOLVED_DATE
+        expr: RESOLVED_DATE
+        data_type: TIMESTAMP_NTZ
+    facts:
+      - name: RESOLUTION_HOURS
+        description: Hours taken to resolve the case.
+        expr: RESOLUTION_HOURS
+        data_type: NUMBER
+    metrics:
+      - name: CASE_COUNT
+        description: Number of support cases.
+        expr: COUNT(CASE_ID)
+      - name: ESCALATED_CASE_COUNT
+        description: Number of support cases that were escalated.
+        expr: COUNT(CASE WHEN ESCALATED THEN CASE_ID END)
+      - name: AVG_CSAT
+        description: Average customer satisfaction score across cases, 1 to 5.
+        expr: AVG(CSAT_SCORE)
+  - name: SLA_METRICS
+    description: Monthly SLA performance measurements. One row per customer per month.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: SLA_METRICS
+    primary_key:
+      columns:
+        - SLA_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+    dimensions:
+      - name: SLA_ID
+        expr: SLA_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: SLA_BREACH
+        synonyms:
+          - breach
+          - sla violation
+        description: True if measured uptime fell below the contracted target that
+          month.
+        expr: SLA_BREACH
+        data_type: BOOLEAN
+    time_dimensions:
+      - name: METRIC_MONTH
+        description: First day of the measurement month.
+        expr: METRIC_MONTH
+        data_type: DATE
+    facts:
+      - name: UPTIME_PCT
+        description: Measured uptime percentage for the month.
+        expr: UPTIME_PCT
+        data_type: NUMBER
+      - name: TARGET_UPTIME_PCT
+        description: Contracted uptime target percentage.
+        expr: TARGET_UPTIME_PCT
+        data_type: NUMBER
+      - name: P1_RESPONSE_AVG_MIN
+        description: Average P1 response time in minutes.
+        expr: P1_RESPONSE_AVG_MIN
+        data_type: NUMBER
+      - name: P1_TARGET_MIN
+        description: Contracted P1 response target in minutes.
+        expr: P1_TARGET_MIN
+        data_type: NUMBER
+      - name: INCIDENTS_TOTAL
+        description: Total incidents in the month.
+        expr: INCIDENTS_TOTAL
+        data_type: NUMBER
+      - name: INCIDENTS_P1
+        description: P1 incidents in the month.
+        expr: INCIDENTS_P1
+        data_type: NUMBER
+      - name: CREDITS_ISSUED
+        description: SLA credits issued for the month in USD.
+        expr: CREDITS_ISSUED
+        data_type: NUMBER
+    metrics:
+      - name: BREACH_MONTH_COUNT
+        description: Number of months in which the SLA was breached.
+        expr: COUNT(CASE WHEN SLA_BREACH THEN SLA_ID END)
+      - name: TOTAL_CREDITS_ISSUED
+        description: Total SLA credits issued in USD.
+        expr: SUM(CREDITS_ISSUED)
+  - name: PRODUCT_USAGE
+    description: Monthly product usage telemetry. One row per customer per product
+      per month.
+    base_table:
+      database: DOCFUSION_AI
+      schema: RAW
+      table: PRODUCT_USAGE
+    primary_key:
+      columns:
+        - USAGE_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+      - fkey_columns:
+          - PRODUCT_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: PRODUCTS
+        pkey_columns:
+          - PRODUCT_ID
+    dimensions:
+      - name: USAGE_ID
+        expr: USAGE_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: PRODUCT_ID
+        expr: PRODUCT_ID
+        data_type: VARCHAR
+    time_dimensions:
+      - name: USAGE_MONTH
+        description: First day of the usage month.
+        expr: USAGE_MONTH
+        data_type: DATE
+    facts:
+      - name: ACTIVE_USERS
+        description: Distinct active users in the month.
+        expr: ACTIVE_USERS
+        data_type: NUMBER
+      - name: LICENSED_USERS
+        description: Licensed seats in the month.
+        expr: LICENSED_USERS
+        data_type: NUMBER
+      - name: API_CALLS
+        description: API calls in the month.
+        expr: API_CALLS
+        data_type: NUMBER
+      - name: STORAGE_GB
+        expr: STORAGE_GB
+        data_type: NUMBER
+      - name: COMPUTE_HOURS
+        expr: COMPUTE_HOURS
+        data_type: NUMBER
+      - name: ADOPTION_PCT
+        description: Active users as a percentage of licensed users for the month.
+        expr: ADOPTION_PCT
+        data_type: NUMBER
+    metrics:
+      - name: AVG_ADOPTION_PCT
+        description: Average adoption percentage, active users over licensed users.
+        expr: AVG(ADOPTION_PCT)
+  - name: DOCUMENT_INTELLIGENCE
+    description: >-
+      Per-document AI enrichment produced by Snowflake Cortex. One row per ingested
+      document, containing its classification, sentiment, assigned risk level, business
+      signals and an executive summary. Populated by the AI enrichment pipeline; empty
+      until that pipeline has run.
+    base_table:
+      database: DOCFUSION_AI
+      schema: ENRICHED
+      table: DOCUMENT_INTELLIGENCE
+    primary_key:
+      columns:
+        - DOCUMENT_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+    dimensions:
+      - name: DOCUMENT_ID
+        expr: DOCUMENT_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: FILE_NAME
+        synonyms:
+          - document
+          - file
+        description: Source file name of the document.
+        expr: FILE_NAME
+        data_type: VARCHAR
+      - name: DOC_TYPE
+        synonyms:
+          - document type
+        description: >-
+          Source folder category. One of QBR_REPORTS, SUPPORT_TICKETS, INCIDENT_REPORTS,
+          MEETING_NOTES, CONTRACTS, RENEWAL_SUMMARIES.
+        expr: DOC_TYPE
+        data_type: VARCHAR
+      - name: DOC_CLASSIFICATION
+        description: AI-assigned document class, e.g. Quarterly Business Review, Incident
+          Report.
+        expr: DOC_CLASSIFICATION
+        data_type: VARCHAR
+      - name: SENTIMENT_OVERALL
+        synonyms:
+          - sentiment
+        description: AI-assessed overall sentiment of the document.
+        expr: SENTIMENT_OVERALL
+        data_type: VARCHAR
+      - name: EXECUTIVE_SUMMARY
+        synonyms:
+          - summary
+        description: AI-generated executive summary of the document.
+        expr: EXECUTIVE_SUMMARY
+        data_type: VARCHAR
+      - name: RISK_LEVEL
+        synonyms:
+          - document risk
+        description: >-
+          AI-assigned business risk evidenced by this document. One of LOW, MEDIUM,
+          HIGH, CRITICAL.
+        expr: RISK_LEVEL
+        data_type: VARCHAR
+      - name: RISK_RATIONALE
+        description: AI justification for the assigned risk level, citing evidence.
+        expr: RISK_RATIONALE
+        data_type: VARCHAR
+      - name: CHURN_SIGNAL
+        synonyms:
+          - churn risk
+        description: True if the document indicates risk of cancellation, non-renewal
+          or contract reduction.
+        expr: CHURN_SIGNAL
+        data_type: BOOLEAN
+      - name: EXPANSION_SIGNAL
+        synonyms:
+          - upsell signal
+        description: True if the document indicates an opportunity to grow the account.
+        expr: EXPANSION_SIGNAL
+        data_type: BOOLEAN
+      - name: COMPLIANCE_SIGNAL
+        synonyms:
+          - compliance risk
+        description: True if the document raises a regulatory, audit or data-residency
+          exposure.
+        expr: COMPLIANCE_SIGNAL
+        data_type: BOOLEAN
+      - name: ESCALATION_REQUIRED
+        description: True if the AI judged that the situation requires executive or
+          management escalation.
+        expr: ESCALATION_REQUIRED
+        data_type: BOOLEAN
+    time_dimensions:
+      - name: ENRICHED_AT
+        description: When the document was AI-enriched.
+        expr: ENRICHED_AT
+        data_type: TIMESTAMP_NTZ
+    facts:
+      - name: ARR_AT_RISK
+        description: ARR in USD the document indicates is at risk, as extracted by
+          the AI.
+        expr: ARR_AT_RISK
+        data_type: NUMBER
+    metrics:
+      - name: DOCUMENT_COUNT
+        description: Number of AI-enriched documents.
+        expr: COUNT(DOCUMENT_ID)
+      - name: CHURN_SIGNAL_COUNT
+        description: Number of documents in which the AI detected a churn signal.
+        expr: COUNT(CASE WHEN CHURN_SIGNAL THEN DOCUMENT_ID END)
+  - name: RECOMMENDATIONS
+    description: >-
+      AI-generated per-customer recommendations and action plans produced by the recommendation
+      engine, which reasons across both structured metrics and document findings.
+      Empty until that engine has run.
+    base_table:
+      database: DOCFUSION_AI
+      schema: ANALYTICS
+      table: RECOMMENDATIONS
+    primary_key:
+      columns:
+        - RECOMMENDATION_ID
+    foreign_keys:
+      - fkey_columns:
+          - CUSTOMER_ID
+        pkey_table:
+          database: DOCFUSION_AI
+          schema: RAW
+          table: CUSTOMERS
+        pkey_columns:
+          - CUSTOMER_ID
+    dimensions:
+      - name: RECOMMENDATION_ID
+        expr: RECOMMENDATION_ID
+        data_type: VARCHAR
+      - name: CUSTOMER_ID
+        expr: CUSTOMER_ID
+        data_type: VARCHAR
+      - name: RISK_BAND
+        description: Risk band at the time the recommendation was generated.
+        expr: RISK_BAND
+        data_type: VARCHAR
+      - name: SITUATION_SUMMARY
+        description: AI executive summary of the customer situation and commercial
+          stakes.
+        expr: SITUATION_SUMMARY
+        data_type: VARCHAR
+      - name: ROOT_CAUSE_ANALYSIS
+        synonyms:
+          - why
+          - root cause
+        description: >-
+          AI analysis connecting the structured metrics to the document findings to
+          explain the causal chain.
+        expr: ROOT_CAUSE_ANALYSIS
+        data_type: VARCHAR
+      - name: RECOMMENDED_PLAY
+        synonyms:
+          - recommended action
+          - play
+          - next step
+        description: >-
+          The single highest-leverage recommended action. One of ESCALATE_IMMEDIATELY,
+          EXECUTIVE_REVIEW, RELIABILITY_REMEDIATION, OFFER_PREMIUM_SUPPORT, RENEWAL_OUTREACH,
+          ADOPTION_CAMPAIGN, COMPLIANCE_RESPONSE, EXPANSION_MOTION, REFERENCE_REQUEST,
+          MONITOR.
+        expr: RECOMMENDED_PLAY
+        data_type: VARCHAR
+      - name: PLAY_RATIONALE
+        description: Why this play beats the alternatives for this account.
+        expr: PLAY_RATIONALE
+        data_type: VARCHAR
+      - name: CONFIDENCE
+        description: AI confidence in the recommendation given evidence completeness.
+          LOW, MEDIUM or HIGH.
+        expr: CONFIDENCE
+        data_type: VARCHAR
+    time_dimensions:
+      - name: GENERATED_AT
+        expr: GENERATED_AT
+        data_type: TIMESTAMP_NTZ
+    facts:
+      - name: RISK_SCORE
+        description: Composite risk score at generation time.
+        expr: RISK_SCORE
+        data_type: NUMBER
+      - name: ARR_EXPOSURE
+        description: ARR exposure at generation time in USD.
+        expr: ARR_EXPOSURE
+        data_type: NUMBER
+relationships:
+  - name: CUSTOMER_RISK_TO_CUSTOMERS
+    left_table: CUSTOMER_RISK
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: DOCUMENT_INTELLIGENCE_TO_CUSTOMERS
+    left_table: DOCUMENT_INTELLIGENCE
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: RENEWALS_TO_CUSTOMERS
+    left_table: RENEWALS
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: SUPPORT_CASES_TO_CUSTOMERS
+    left_table: SUPPORT_CASES
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: SLA_METRICS_TO_CUSTOMERS
+    left_table: SLA_METRICS
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: PRODUCT_USAGE_TO_CUSTOMERS
+    left_table: PRODUCT_USAGE
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+  - name: PRODUCT_USAGE_TO_PRODUCTS
+    left_table: PRODUCT_USAGE
+    right_table: PRODUCTS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: PRODUCT_ID
+        right_column: PRODUCT_ID
+  - name: RECOMMENDATIONS_TO_CUSTOMERS
+    left_table: RECOMMENDATIONS
+    right_table: CUSTOMERS
+    join_type: inner
+    relationship_type: many_to_one
+    relationship_columns:
+      - left_column: CUSTOMER_ID
+        right_column: CUSTOMER_ID
+verified_queries:
+  - name: customers_at_risk_by_score
+    question: Show all customers at renewal risk
+    sql: >-
+      SELECT c.CUSTOMER_NAME, r.RISK_SCORE, r.RISK_BAND, r.ARR_EXPOSURE FROM customer_risk
+      AS r JOIN customers AS c ON c.CUSTOMER_ID = r.CUSTOMER_ID WHERE r.RISK_BAND
+      IN ('CRITICAL', 'HIGH') ORDER BY r.RISK_SCORE DESC
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: why_is_customer_high_risk
+    question: Why is Meridian Healthcare high risk?
+    sql: "SELECT c.CUSTOMER_NAME, r.RISK_SCORE, r.RISK_BAND,\n       r.RELIABILITY_RISK,\
+      \ r.ADOPTION_RISK, r.SUPPORT_RISK,\n       r.COMMERCIAL_RISK, r.AI_DOCUMENT_RISK,\n\
+      \       r.BREACH_MONTHS, r.LATEST_ADOPTION_PCT, r.ADOPTION_CHANGE_PCT,\n   \
+      \    r.UNUSED_SEATS, r.DAYS_TO_RENEWAL\nFROM customer_risk AS r JOIN customers\
+      \ AS c ON c.CUSTOMER_ID = r.CUSTOMER_ID WHERE c.CUSTOMER_NAME = 'Meridian Healthcare\
+      \ Systems'"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: total_arr_at_risk
+    question: How much ARR is at risk?
+    sql: >-
+      SELECT SUM(r.ARR_EXPOSURE) AS TOTAL_ARR_AT_RISK FROM customer_risk AS r WHERE
+      r.RISK_BAND IN ('CRITICAL', 'HIGH')
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: declining_adoption
+    question: Which customers have declining adoption?
+    sql: >-
+      SELECT c.CUSTOMER_NAME, r.LATEST_ADOPTION_PCT, r.ADOPTION_CHANGE_PCT, r.UNUSED_SEATS
+      FROM customer_risk AS r JOIN customers AS c ON c.CUSTOMER_ID = r.CUSTOMER_ID
+      WHERE r.ADOPTION_CHANGE_PCT < 0 ORDER BY r.ADOPTION_CHANGE_PCT
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: renewal_risk_with_arr
+    question: Which customers have high or critical renewal risk and what are their
+      current and proposed revenue amounts?
+    sql: >-
+      SELECT c.CUSTOMER_NAME, r.RISK_LEVEL, r.STATUS, r.ARR_CURRENT, r.ARR_PROPOSED
+      FROM renewals AS r JOIN customers AS c ON c.CUSTOMER_ID = r.CUSTOMER_ID WHERE
+      r.RISK_LEVEL IN ('CRITICAL', 'HIGH') ORDER BY r.ARR_CURRENT DESC
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: most_sla_breaches
+    question: Which customers have the most SLA breaches?
+    sql: "SELECT c.CUSTOMER_NAME, COUNT(*) AS BREACH_MONTHS,\n       AVG(s.UPTIME_PCT)\
+      \ AS AVG_UPTIME, SUM(s.CREDITS_ISSUED) AS CREDITS\nFROM sla_metrics AS s JOIN\
+      \ customers AS c ON c.CUSTOMER_ID = s.CUSTOMER_ID WHERE s.SLA_BREACH = TRUE\
+      \ GROUP BY c.CUSTOMER_NAME ORDER BY BREACH_MONTHS DESC"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: adoption_trend_over_time
+    question: Show adoption trend by customer over time
+    sql: >-
+      SELECT c.CUSTOMER_NAME, u.USAGE_MONTH, u.ADOPTION_PCT, u.ACTIVE_USERS, u.LICENSED_USERS
+      FROM product_usage AS u JOIN customers AS c ON c.CUSTOMER_ID = u.CUSTOMER_ID
+      ORDER BY c.CUSTOMER_NAME, u.USAGE_MONTH
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: documents_indicating_churn
+    question: Which documents indicate churn risk?
+    sql: >-
+      SELECT c.CUSTOMER_NAME, d.DOC_TYPE, d.RISK_LEVEL, d.EXECUTIVE_SUMMARY FROM document_intelligence
+      AS d JOIN customers AS c ON c.CUSTOMER_ID = d.CUSTOMER_ID WHERE d.CHURN_SIGNAL
+      = TRUE ORDER BY d.RISK_LEVEL
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: documents_raising_compliance
+    question: Which documents raise compliance concerns?
+    sql: >-
+      SELECT c.CUSTOMER_NAME, d.FILE_NAME, d.RISK_RATIONALE FROM document_intelligence
+      AS d JOIN customers AS c ON c.CUSTOMER_ID = d.CUSTOMER_ID WHERE d.COMPLIANCE_SIGNAL
+      = TRUE
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: summarize_one_customer
+    question: Summarize Meridian Healthcare
+    sql: "SELECT c.CUSTOMER_NAME, c.INDUSTRY, c.TIER, c.ARR, c.CSM_NAME,\n       c.HEALTH_SCORE,\
+      \ c.NPS_SCORE, c.EXECUTIVE_SPONSOR,\n       r.RISK_SCORE, r.RISK_BAND, r.ARR_EXPOSURE,\n\
+      \       r.BREACH_MONTHS, r.LATEST_ADOPTION_PCT, r.DAYS_TO_RENEWAL,\n       r.RENEWAL_STATUS,\
+      \ r.DOCS_ANALYSED, r.CHURN_SIGNAL_DOCS\nFROM customers AS c JOIN customer_risk\
+      \ AS r ON r.CUSTOMER_ID = c.CUSTOMER_ID WHERE c.CUSTOMER_NAME = 'Meridian Healthcare\
+      \ Systems'"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: recommended_actions
+    question: What actions should customer success take?
+    sql: "SELECT c.CUSTOMER_NAME, rec.RECOMMENDED_PLAY, rec.SITUATION_SUMMARY,\n \
+      \      rec.ROOT_CAUSE_ANALYSIS, rec.CONFIDENCE\nFROM recommendations AS rec\
+      \ JOIN customers AS c ON c.CUSTOMER_ID = rec.CUSTOMER_ID ORDER BY rec.RISK_SCORE\
+      \ DESC"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: arr_by_csm
+    question: How much ARR does each CSM manage?
+    sql: >-
+      SELECT c.CSM_NAME, COUNT(DISTINCT c.CUSTOMER_ID) AS ACCOUNTS, SUM(c.ARR) AS
+      TOTAL_ARR FROM customers AS c GROUP BY c.CSM_NAME ORDER BY TOTAL_ARR DESC
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: riskiest_csm_book
+    question: Which CSM has the riskiest book of business?
+    sql: "SELECT c.CSM_NAME, COUNT(*) AS ACCOUNTS, AVG(r.RISK_SCORE) AS AVG_RISK_SCORE,\n\
+      \       SUM(r.ARR_EXPOSURE) AS TOTAL_ARR_EXPOSURE\nFROM customer_risk AS r JOIN\
+      \ customers AS c ON c.CUSTOMER_ID = r.CUSTOMER_ID GROUP BY c.CSM_NAME ORDER\
+      \ BY AVG_RISK_SCORE DESC"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: most_p1_cases
+    question: Who has the most P1 support cases?
+    sql: >-
+      SELECT c.CUSTOMER_NAME, COUNT(*) AS P1_CASES, SUM(IFF(sc.ESCALATED, 1, 0)) AS
+      ESCALATED FROM support_cases AS sc JOIN customers AS c ON c.CUSTOMER_ID = sc.CUSTOMER_ID
+      WHERE sc.SEVERITY = 'P1' GROUP BY c.CUSTOMER_NAME ORDER BY P1_CASES DESC
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: renewals_next_90_days
+    question: Which renewals are due in the next 90 days?
+    sql: "SELECT c.CUSTOMER_NAME, r.RENEWAL_DATE, r.DAYS_TO_RENEWAL,\n       r.RENEWAL_STATUS,\
+      \ r.ARR_EXPOSURE\nFROM customer_risk AS r JOIN customers AS c ON c.CUSTOMER_ID\
+      \ = r.CUSTOMER_ID WHERE r.DAYS_TO_RENEWAL BETWEEN 0 AND 90 ORDER BY r.DAYS_TO_RENEWAL"
+    verified_at: 1785677939
+    verified_by: DocFusion AI
+  - name: lowest_health_industries
+    question: Which industries have the lowest health scores?
+    sql: "SELECT c.INDUSTRY, AVG(c.HEALTH_SCORE) AS AVG_HEALTH,\n       AVG(c.NPS_SCORE)\
+      \ AS AVG_NPS, SUM(c.ARR) AS TOTAL_ARR\nFROM customers AS c GROUP BY c.INDUSTRY\
+      \ ORDER BY AVG_HEALTH"
+    verified_at: 1785677939
+    verified_by: DocFusion AI

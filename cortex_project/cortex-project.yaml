@@ -1,0 +1,17 @@
+version: 1
+artifacts:
+  - path: DOCFUSION_CUSTOMER_INTELLIGENCE.sv.yaml
+    type: semantic_view
+    targets:
+      default:
+        object: DOCFUSION_AI.APP.DOCFUSION_CUSTOMER_INTELLIGENCE
+  - path: DOCFUSION_CS_AGENT.agent.yaml
+    type: cortex_agent
+    targets:
+      default:
+        object: DOCFUSION_AI.APP.DOCFUSION_CS_AGENT
+  - path: DOCFUSION_CS_AGENT_SV_ONLY.agent.yaml
+    type: cortex_agent
+    targets:
+      default:
+        object: DOCFUSION_AI.APP.DOCFUSION_CS_AGENT_SV_ONLY

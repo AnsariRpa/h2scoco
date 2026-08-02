@@ -1,0 +1,18 @@
+# DocFusion AI — Python dependencies
+#
+# The Streamlit in Snowflake application (docfusion-app/) does NOT use this file.
+# It uses docfusion-app/pyproject.toml, which is intentionally kept byte-for-byte
+# identical to the Snowflake Workspace default template. Modifying that file
+# triggers a PyPI fetch and requires an External Access Integration.
+#
+# This file exists for local development and for running the deployment helpers
+# outside Snowflake.
+
+# Snowflake connectivity and CLI
+snowflake-cli-labs>=3.20.0
+snowflake-snowpark-python>=1.24.0
+snowflake-connector-python>=3.12.0
+
+# Local Streamlit development (in Snowflake, Streamlit is pre-installed)
+streamlit>=1.54.0
+pandas>=2.2.0
