@@ -46,6 +46,8 @@ DocFusion AI joins the two and produces a recommendation.
 
 ## Repository map
 
+```
+
 Simple View
 
 setup/
@@ -56,7 +58,6 @@ setup/
 ├── Correlation Engine
 └── Semantic Layer
 
-```
 Detailed View
 .
 ├── README.md                          ← you are here
