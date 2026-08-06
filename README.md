@@ -1,8 +1,14 @@
 # DocFusion AI
 
-**Enterprise Unstructured Data Intelligence Platform** — Snowflake CoCo CLI Hackathon 2026, Challenge 2.
+Built for the Snowflake Cortex Code CLI Hackathon 2026 – Challenge 2: Unstructured Data Intelligence System
 
 > Transform enterprise documents into actionable business intelligence.
+
+---
+
+## Architecture
+
+<img width="1271" height="658" alt="image" src="https://github.com/user-attachments/assets/2628207e-2aaa-4458-a244-ca8c64d85c1b" />
 
 ---
 
@@ -80,6 +86,16 @@ DocFusion AI joins the two and produces a recommendation.
     ├── DOCFUSION_CS_AGENT_SV_ONLY.agent.yaml
     └── cortex-project.yaml
 ```
+
+---
+
+## How the app looks
+
+<img width="1911" height="982" alt="Snowflake Final App - Executive Overview" src="https://github.com/user-attachments/assets/7fe1e7f0-2ad8-44bd-a0e4-1c25eaa09ad1" />
+
+<img width="1849" height="858" alt="Snowflake Final App - Customer Intelligence" src="https://github.com/user-attachments/assets/e7fb51cd-1a14-42a4-ba39-2cb3f8be925c" />
+
+<img width="1852" height="868" alt="Snowflake Final App - Document Explorer" src="https://github.com/user-attachments/assets/8c02da06-3b25-437a-8b73-7bc188c152b0" />
 
 ---
 
