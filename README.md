@@ -6,15 +6,15 @@ Built for the Snowflake Cortex Code CLI Hackathon 2026 – Challenge 2: Unstruct
 
 ---
 
-## Architecture
-
-<img width="1271" height="658" alt="image" src="https://github.com/user-attachments/assets/2628207e-2aaa-4458-a244-ca8c64d85c1b" />
-
----
-
 ## Start here
 
 📖 **[`docfusion-ai/README.md`](docfusion-ai/README.md)** — the full project README: problem statement, architecture, deployment steps, validated results and known limitations.
+
+---
+
+## Architecture
+
+<img width="1271" height="658" alt="image" src="https://github.com/user-attachments/assets/2628207e-2aaa-4458-a244-ca8c64d85c1b" />
 
 ---
 
@@ -46,7 +46,18 @@ DocFusion AI joins the two and produces a recommendation.
 
 ## Repository map
 
+Simple View
+
+setup/
+├── Database
+├── Structured Data
+├── Documents
+├── AI Enrichment
+├── Correlation Engine
+└── Semantic Layer
+
 ```
+Detailed View
 .
 ├── README.md                          ← you are here
 ├── .gitignore
@@ -133,6 +144,20 @@ The application degrades **explicitly** rather than silently — with `DOCUMENT_
 Cortex AI functions (`AI_CLASSIFY`, `AI_SENTIMENT`, `AI_COMPLETE` with structured outputs, `AI_PARSE_DOCUMENT`) · Cortex Search · Cortex Analyst · Semantic Views · Cortex Agents · Streamlit in Snowflake · Stages with directory tables · Stored procedures · Tasks · CoCo CLI
 
 Everything runs inside Snowflake. No external services.
+
+---
+
+## Deployment Status
+
+✅ GitHub Repository
+
+✅ Streamlit Application Deployed
+
+✅ Semantic View
+
+✅ Cortex Agents
+
+⚠ Cortex AI Runtime (Trial Account Restriction)
 
 ---
 
